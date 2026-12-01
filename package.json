@@ -1,13 +1,7 @@
 {
-  "name": "generate-with-ai",
+  "name": "image-creator-only",
   "version": "1.0.0",
-  "description": "AI Image Generator",
   "main": "server.js",
-  "scripts": {
-    "start": "node server.js"
-  },
-  "dependencies": {
-    "express": "^4.21.2",
-    "firebase-admin": "^13.5.0"
-  }
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "express": "^4.21.2" }
 }
