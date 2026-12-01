@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Image Creator — Imagine. Create.</title>
+<style>
+:root{color-scheme:dark;--bg:#100d1c;--card:#1b1630;--line:#35284e;--text:#f5f1ff;--muted:#b7abc9;--pink:#ec63c5;--cyan:#68d9ef}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 10% 0%,#30204b 0,transparent 38%),var(--bg);color:var(--text);font:15px system-ui,Arial,sans-serif;min-height:100vh;padding:24px 14px}
+main{max-width:900px;margin:auto}.brand{text-align:center;margin:10px 0 24px}.brand h1{font-size:clamp(28px,6vw,42px);margin:0;background:linear-gradient(90deg,var(--pink),var(--cyan));color:transparent;background-clip:text}.brand p{color:var(--muted);margin:8px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.card{background:#1b1630ef;border:1px solid var(--line);border-radius:20px;padding:20px;box-shadow:0 16px 45px #0004}.card h2{margin:0 0 8px;font-size:19px}.hint{color:var(--muted);font-size:13px;margin:0 0 16px}
+label{display:block;font-weight:650;margin:15px 0 8px}textarea,select,input[type=file]{width:100%;background:#100d1c;color:var(--text);border:1px solid #49375f;border-radius:12px;padding:13px;font:inherit}textarea{min-height:110px;resize:vertical}select{height:48px}
+button,.download{display:block;width:100%;border:0;border-radius:12px;padding:14px;margin-top:16px;background:linear-gradient(100deg,#d94eb7,#6a7cf0);color:white;font-weight:750;font-size:15px;text-align:center;text-decoration:none;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}.status{min-height:40px;color:#d5c9e8;font-size:13px;line-height:1.5;margin:12px 0 0}
+.preview{min-height:280px;border:1px dashed #59466e;border-radius:14px;display:grid;place-items:center;overflow:hidden;background:#110e1d}.preview img{display:block;max-width:100%;max-height:520px;object-fit:contain}.empty{text-align:center;color:var(--muted);padding:20px}.download{display:none;background:#2b775f}
+.gallery{margin-top:18px}.gallery h3{font-size:14px;color:var(--muted)}.gallery-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.gallery-grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:9px;border:1px solid var(--line);cursor:pointer}
+.source-preview{display:none;margin-top:10px;max-width:100%;max-height:180px;border-radius:10px}
+footer{text-align:center;color:#887c9c;font-size:12px;margin:20px auto 0;max-width:680px}
+@media(max-width:650px){.grid{grid-template-columns:1fr}.preview{min-height:220px}.card{padding:16px}}
+</style>
+</head>
+<body>
+<main>
+<header class="brand"><h1>Image Creator</h1><p>Imagine. Create. Save your image.</p></header>
+<div class="grid">
+<section class="card">
+<h2>✨ Create a new image</h2>
+<p class="hint">Write a prompt and generate a brand-new picture.</p>
+<label for="prompt">Your prompt</label>
+<textarea id="prompt" maxlength="1200" placeholder="A cinematic anime city at night, glowing neon lights..."></textarea>
+<label for="style">Image style</label>
+<select id="style"><option>Realistic</option><option>Anime</option><option>3D Cartoon</option><option>Cinematic</option><option>Fantasy Art</option><option>Digital Art</option><option>Watercolor</option><option>Pixel Art</option></select>
+<button id="generateBtn">Generate Image</button>
+<p class="status" id="generateStatus" aria-live="polite">Ready when you are.</p>
+</section>
+<section class="card">
+<h2>🪄 Edit a photo</h2>
+<p class="hint">Choose a photo from your phone, then describe the changes.</p>
+<label for="photo">Choose photo from gallery</label>
+<input id="photo" type="file" accept="image/png,image/jpeg,image/webp">
+<img id="sourcePreview" class="source-preview" alt="Selected photo preview">
+<label for="editPrompt">How should it be edited?</label>
+<textarea id="editPrompt" maxlength="1200" placeholder="Change the background to a snowy mountain, keep the person recognizable..."></textarea>
+<button id="editBtn">Edit Photo</button>
+<p class="status" id="editStatus" aria-live="polite">Select a photo to begin.</p>
+</section>
+</div>
+<section class="card" style="margin-top:16px">
+<h2>Your result</h2><p class="hint">Generated or edited image appears here.</p>
+<div class="preview" id="preview"><div class="empty">🎨<br><br>Your result will appear here</div></div>
+<a class="download" id="download" download="image-creator.png">⬇ Download Image</a>
+<div class="gallery" id="galleryBox" hidden><h3>Recent images (saved in this browser)</h3><div class="gallery-grid" id="gallery"></div></div>
+</section>
+<footer>Uses Cloudflare Workers AI. Generation and editing share the same account quota. Free availability depends on your account's daily Neurons allowance; no payment feature is included.</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let busy = false, selectedImage = '';
+function setBusy(button, on, label){button.disabled=on;button.textContent=on?label:button.dataset.label;}
+function addToGallery(src){try{const items=JSON.parse(localStorage.getItem("imageCreatorGallery")||"[]");items.unshift(src);localStorage.setItem("imageCreatorGallery",JSON.stringify(items.slice(0,6)));renderGallery();}catch(e){}}
+function renderGallery(){
+  let items=[];try{items=JSON.parse(localStorage.getItem("imageCreatorGallery")||"[]");}catch(e){}
+  $("gallery").replaceChildren();
+  for(const src of items){const img=document.createElement("img");img.src=src;img.alt="Saved generated image";img.addEventListener("click",()=>{selectedImage=src;$("sourcePreview").src=src;$("sourcePreview").style.display="block";$("editStatus").textContent="Saved image selected. Describe your edit.";});$("gallery").appendChild(img);}
+  $("galleryBox").hidden=!items.length;
+}
+function showResult(src){
+  const img=new Image();
+  img.onload=()=>{$("preview").replaceChildren(img);$("download").href=src;$("download").style.display="block";addToGallery(src);};
+  img.onerror=()=>{throw new Error("The returned image could not be displayed.");};
+  img.alt="AI image result";img.src=src;
+}
+async function requestImage(endpoint,payload,statusId,buttonId,busyLabel){
+  if(busy)return;busy=true;const button=$(buttonId);button.disabled=true;button.textContent=busyLabel;$(statusId).textContent="Processing. Please wait…";
+  try{
+    const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    const type=response.headers.get("content-type")||"";if(!type.includes("application/json"))throw new Error("Unexpected server response. Check Render deployment.");
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Request failed.");
+    const value=data.image||data.dataURI||data.data;if(typeof value!=="string"||!value)throw new Error("The server returned no image.");
+    const src=value.startsWith("data:")?value:value.startsWith("http")?value:"data:image/png;base64,"+value;
+    showResult(src);$(statusId).textContent="Done. Your image is ready.";
+  }catch(error){$(statusId).textContent="Could not process image: "+error.message;}
+  finally{busy=false;button.disabled=false;button.textContent=button.dataset.label;}
+}
+$("generateBtn").dataset.label="Generate Image";
+$("editBtn").dataset.label="Edit Photo";
+$("generateBtn").addEventListener("click",()=>{
+  const prompt=$("prompt").value.trim();if(!prompt){$("generateStatus").textContent="Please describe the image first.";return;}
+  requestImage("/api/generate-image",{prompt:prompt+", "+$("style").value+" style"},"generateStatus","generateBtn","Creating image…");
+});
+$("photo").addEventListener("change",async event=>{
+  const file=event.target.files&&event.target.files[0];if(!file){selectedImage="";$("sourcePreview").style.display="none";return;}
+  if(!["image/png","image/jpeg","image/webp"].includes(file.type)){event.target.value="";$("editStatus").textContent="Choose a JPG, PNG, or WebP image.";return;}
+  if(file.size>5*1024*1024){event.target.value="";$("editStatus").textContent="Choose an image smaller than 5 MB.";return;}
+  selectedImage=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});
+  $("sourcePreview").src=selectedImage;$("sourcePreview").style.display="block";$("editStatus").textContent="Photo selected. Now describe your edit.";
+});
+$("editBtn").addEventListener("click",()=>{
+  const prompt=$("editPrompt").value.trim();if(!selectedImage){$("editStatus").textContent="Choose a photo from your gallery first.";return;}
+  if(!prompt){$("editStatus").textContent="Describe what you want to change.";return;}
+  requestImage("/api/edit-image",{prompt,image:selectedImage},"editStatus","editBtn","Editing photo…");
+});
+renderGallery();
+</script>
+</body>
+</html>
